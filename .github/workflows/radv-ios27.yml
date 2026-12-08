@@ -18,10 +18,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf curl git zip
           chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
-          
-          # Télécharger les en-têtes légers iPhoneOS SDK (theos/sdks)
+
           mkdir -p "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
-          gh repo clone theos/sdks /tmp/theos-sdks -- --depth 1
+          gh repo clone theos/sdks /tmp/theos-sdks
           SDK_SRC=$(ls -d /tmp/theos-sdks/iPhoneOS*.sdk | sort -V | tail -1)
           cp -r "$SDK_SRC" "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk"
 
@@ -30,14 +29,19 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch /build install && sudo ldconfig && bash scripts/setup/ios-toolchain.sh --ld
+          gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch
+          cmake -B /tmp/libdispatch/build -S /tmp/libdispatch -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_INSTALL_PREFIX=/usr/local -DBUILD_TESTING=OFF
+          ninja -C /tmp/libdispatch/build
+          sudo ninja -C /tmp/libdispatch/build install
+          sudo ldconfig
+          bash scripts/setup/ios-toolchain.sh --ld
 
       - name: Build oneios-tool & fetch Mesa
         run: |
           set -euo pipefail
           cargo build --release --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
           mkdir -p external
-          gh repo clone Droid-VM/mesa external/mesa-droidvm -- --filter=blob:none
+          gh repo clone Droid-VM/mesa external/mesa-droidvm
           git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
 
       - name: Build Native Metal RT base (iOS 27 24A446)
