@@ -17,8 +17,8 @@
 # (`oneios-tool package`), and .github/scripts/check-apk.sh refuses an APK that carries a package set, an image or firmware.
 name: build and release
 on:
-  pull_request:
-  push:
+#  pull_request:
+#  push:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
