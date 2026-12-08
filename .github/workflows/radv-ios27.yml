@@ -49,7 +49,7 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log
+          bash scripts/setup/get-references.sh ./tools/oneios-tool/target/release/oneios-tool build guest metal./tools/oneios-tool/target/release/oneios-tool build guest metal ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log
 
       - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
         env:
