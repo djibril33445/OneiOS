@@ -44,17 +44,6 @@ jobs:
           gh repo clone Droid-VM/mesa external/mesa-droidvm
           git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
 
-      - name: Build Native Metal RT base (iOS 27 24A446)
-        env:
-          JOBS: '4'
-        run: |
-          set -euo pipefail
-          bash scripts/setup/get-references.sh -a || true; ( . kernel/pins.sh && while read -r n u c b; do [ "$n" = "Droid-VM-UniXNU" ] && pin_fetch external "$n" "$u" "$c" "$b"; done <<ROWS
-$(pin_rows "$PINS_KERNEL")
-ROWS
-) || true
-          ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
-
       - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
         env:
           JOBS: '4'
@@ -109,6 +98,15 @@ ROWS
 
           ninja -C "$OUT/build" -j "$JOBS" src/amd/vulkan/libvulkan_radeon.dylib 2>&1 | tee radv-build.log
           cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/"
+
+      - name: Build Native Metal RT base (iOS 27 24A446)
+        if: always()
+        env:
+          JOBS: '4'
+        run: |
+          set -euo pipefail
+          bash scripts/setup/get-references.sh -a || true
+          ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
         if: always()
