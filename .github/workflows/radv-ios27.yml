@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf curl git zip
+          sudo pip3 install --break-system-packages meson && sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf curl git zip
           chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
 
           mkdir -p "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
