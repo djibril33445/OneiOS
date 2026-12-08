@@ -30,7 +30,7 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          SWIFT_LIB=$(dirname $(dirname $(which swift)))/lib/swift; [ -d "$SWIFT_LIB" ] && sudo ln -sfn "$SWIFT_LIB" /usr/lib/swift || true; sudo ldconfig; bash scripts/setup/ios-toolchain.sh --ld
+          gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch /build install && sudo ldconfig && bash scripts/setup/ios-toolchain.sh --ld
 
       - name: Build oneios-tool & fetch Mesa
         run: |
