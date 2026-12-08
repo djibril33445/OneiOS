@@ -85,6 +85,8 @@ jobs:
           c_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
           cpp_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
           objc_args = ['-D_DARWIN_C_SOURCE']
+          c_link_args = ['-Wl,-undefined,dynamic_lookup']
+          cpp_link_args = ['-Wl,-undefined,dynamic_lookup']
           CROSS
 
           meson setup "$OUT/build" "$OUT/mesa" --cross-file "$OUT/ios.cross" --wrap-mode=nodownload \
