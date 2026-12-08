@@ -49,7 +49,7 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          for ref in Droid-VM-UniXNU metal2vulkan; do bash scripts/setup/get-references.sh "$ref" || true; done
+          bash scripts/setup/get-references.sh -a || true; . kernel/pins.sh && pin_fetch external Droid-VM-UniXNU || true
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
@@ -70,7 +70,7 @@ jobs:
 
           git clone -q external/mesa-droidvm "$OUT/mesa"
           git -C "$OUT/mesa" checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
-          for p in userland/metal-amd/patches/mesa/000*.patch; do
+          for p in "$ROOT"/userland/metal-amd/patches/mesa/000*.patch; do
             git -C "$OUT/mesa" apply "$p"
           done
 
