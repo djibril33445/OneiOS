@@ -1,0 +1,123 @@
+name: Build RADV Metal GPUAddon (iOS 27)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-radv:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Xcode & Tools
+        run: |
+          set -euo pipefail
+          pick=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          [ -n "$pick" ] && sudo xcode-select -s "$pick/Contents/Developer"
+          brew install meson ninja bison flex llvm@19 python@3.12 || true
+          pip3 install --break-system-packages mako PyYAML || true
+          chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
+
+      - name: Build oneios-tool & fetch Mesa
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
+          mkdir -p external
+          git clone --filter=blob:none https://github.com external/mesa-droidvm
+          git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
+
+      - name: Build Native Metal RT base (iOS 27 24A446)
+        env:
+          JOBS: '6'
+        run: |
+          set -euo pipefail
+          ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log
+
+      - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
+        env:
+          JOBS: '6'
+        run: |
+          set -euo pipefail
+          ROOT=$(pwd)
+          OUT=$ROOT/out/radv-ios27
+          mkdir -p "$OUT/dl" "$OUT/ios"
+          wrap=external/mesa-droidvm/subprojects/libdrm.wrap
+          dir=$(sed -n 's/^directory = //p' "$wrap")
+          url=$(sed -n 's/^source_url = //p' "$wrap")
+          file=$OUT/dl/$(sed -n 's/^source_filename = //p' "$wrap")
+          curl -sSLfo "$file" "$url"
+          tar -C "$OUT" -xf "$file"
+          LIBDRM="$OUT/$dir"
+
+          git clone -q external/mesa-droidvm "$OUT/mesa"
+          git -C "$OUT/mesa" checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
+          for p in userland/metal-amd/patches/mesa/000*.patch; do
+            git -C "$OUT/mesa" apply "$p"
+          done
+
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CLANG=$(xcrun --sdk iphoneos -f clang)
+          CLANGXX=$(xcrun --sdk iphoneos -f clang++)
+          AR=$(xcrun --sdk iphoneos -f ar)
+          STRIP=$(xcrun --sdk iphoneos -f strip)
+
+          cat << CROSS > "$OUT/ios.cross"
+          [binaries]
+          c = ['$CLANG', '-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK']
+          cpp = ['$CLANGXX', '-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK']
+          ar = '$AR'
+          strip = '$STRIP'
+          [host_machine]
+          system = 'darwin'
+          cpu_family = 'aarch64'
+          cpu = 'arm64'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          [built-in options]
+          c_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
+          cpp_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
+          c_link_args = ['-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK', '-Wl,-undefined,dynamic_lookup']
+          cpp_link_args = ['-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK', '-Wl,-undefined,dynamic_lookup']
+          CROSS
+
+          meson setup "$OUT/build" "$OUT/mesa" --cross-file "$OUT/ios.cross" --wrap-mode=nodownload \
+            -Dbuildtype=release -Db_ndebug=true \
+            -Dvulkan-drivers=amd -Dgallium-drivers= -Damdgpu-virtio=true \
+            -Dllvm=disabled -Damd-use-llvm=false -Doneios-libdrm-dir="$LIBDRM" \
+            -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false -Dgles1=disabled \
+            -Dgles2=disabled -Dxmlconfig=disabled -Dtools= -Dbuild-tests=false -Dvideo-codecs= \
+            -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled -Dzstd=disabled -Dexpat=disabled \
+            -Dshader-cache=disabled -Dvulkan-layers= -Dperfetto=false 2>&1 | tee radv-setup.log
+
+          ninja -C "$OUT/build" -j "$JOBS" src/amd/vulkan/libvulkan_radeon.dylib 2>&1 | tee radv-build.log
+          cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/"
+
+      - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
+        if: always()
+        run: |
+          set -euo pipefail
+          TOOL=./tools/oneios-tool/target/release/oneios-tool
+          if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -d "out/userland/NativeAdrenoMetal.bundle" ]; then
+            mkdir -p out/radv-bundle/OneiOSRadeonMetal.bundle
+            cp -R out/userland/NativeAdrenoMetal.bundle/* out/radv-bundle/OneiOSRadeonMetal.bundle/
+            mv out/radv-bundle/OneiOSRadeonMetal.bundle/NativeAdrenoMetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
+            rm -f out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
+            cp out/radv-ios27/ios/libvulkan_radeon.dylib out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
+            install_name_tool -id @loader_path/libvulkan_freedreno.dylib out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib || true
+            sed -i '' 's/NativeAdrenoMetal/OneiOSRadeonMetal/g' out/radv-bundle/OneiOSRadeonMetal.bundle/Info.plist
+            $TOOL ios sign --identifier com.oneios.radeonmetal out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
+            $TOOL ios sign --identifier com.oneios.radeonmetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
+            $TOOL ios gpuaddon out/radv-bundle/OneiOSRadeonMetal.bundle out/radv-bundle/kernel.kc.gpuaddon
+          fi
+          ls -la out/radv-bundle/ || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneiOSRadeonMetal-RADV-24A446
+          path: |
+            out/radv-bundle/
+            radv-setup.log
+            radv-build.log
+            metal-base.log
