@@ -82,8 +82,8 @@ jobs:
           [properties]
           needs_exe_wrapper = true
           [built-in options]
-          c_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
-          cpp_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
+          c_args = ['-D_DARWIN_C_SOURCE', '-UHAVE_SECURE_GETENV', '-fstack-protector-strong']
+          cpp_args = ['-D_DARWIN_C_SOURCE', '-UHAVE_SECURE_GETENV', '-fstack-protector-strong']
           objc_args = ['-D_DARWIN_C_SOURCE']
           c_link_args = ['-Wl,-undefined,dynamic_lookup']
           cpp_link_args = ['-Wl,-undefined,dynamic_lookup']
