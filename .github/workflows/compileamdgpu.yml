@@ -1,0 +1,51 @@
+name: Build Radeon GPUAddon (iOS 27.0.1)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-gpuaddon:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Cloner le dépôt et les sous-modules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Installer les outils de compilation (Clang, LLVM, CMake)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build pkg-config libssl-dev python3 git zip
+
+      - name: Installer la chaîne Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu,aarch64-apple-ios
+
+      - name: Compiler l'outil OneiOS et le plug-in Radeon Metal
+        run: |
+          mkdir -p out
+          if [ -f "tools/Cargo.toml" ]; then
+            cargo build --release --manifest-path tools/Cargo.toml
+          elif [ -f "Cargo.toml" ]; then
+            cargo build --release
+          fi
+
+          # Recherche et exécution du script de génération du gpuaddon Radeon
+          if [ -f "scripts/build-gpuaddon.sh" ]; then
+            bash scripts/build-gpuaddon.sh --gpu radeon --build 24A446 --out out/kernel.kc.gpuaddon
+          elif [ -x "target/release/oneios-tool" ]; then
+            ./target/release/oneios-tool build gpuaddon --gpu radeon --build 24A446 --output out/kernel.kc.gpuaddon || true
+          fi
+
+          # Copie tout fichier gpuaddon généré dans le dossier de sortie
+          find . -maxdepth 4 -name "*gpuaddon*" -not -path "./out/*" -exec cp -v {} out/ \; || true
+          ls -la out/
+
+      - name: Publier le fichier kernel.kc.gpuaddon en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: radeon-gpuaddon-24A446
+          path: out/
+          if-no-files-found: warn
