@@ -82,11 +82,9 @@ jobs:
           [properties]
           needs_exe_wrapper = true
           [built-in options]
-          c_args = ['-D_DARWIN_C_SOURCE', '-Dsecure_getenv=getenv', '-Wno-implicit-function-declaration', '-fstack-protector-strong']
-          cpp_args = ['-D_DARWIN_C_SOURCE', '-Dsecure_getenv=getenv', '-Wno-implicit-function-declaration', '-fstack-protector-strong']
+          c_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
+          cpp_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
           objc_args = ['-D_DARWIN_C_SOURCE']
-          c_link_args = ['-Wl,-undefined,dynamic_lookup']
-          cpp_link_args = ['-Wl,-undefined,dynamic_lookup']
           CROSS
 
           meson setup "$OUT/build" "$OUT/mesa" --cross-file "$OUT/ios.cross" --wrap-mode=nodownload \
@@ -98,6 +96,7 @@ jobs:
             -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled -Dzstd=disabled -Dexpat=disabled \
             -Dshader-cache=disabled -Dvulkan-layers= -Dperfetto=false 2>&1 | tee radv-setup.log
 
+          sed -i "s|-Wl,-headerpad_max_install_names|-Wl,-headerpad_max_install_names -Wl,-undefined,dynamic_lookup|g" "$OUT/build/build.ninja"
           ninja -C "$OUT/build" -j "$JOBS" src/amd/vulkan/libvulkan_radeon.dylib 2>&1 | tee radv-build.log
           cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/"
 
