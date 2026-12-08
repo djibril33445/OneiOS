@@ -1,41 +1,55 @@
-name: Build RADV Metal GPUAddon (iOS 27)
+name: Build RADV Metal GPUAddon (iOS 27 - Linux)
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build-radv:
-    runs-on: macos-26
-    timeout-minutes: 180
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Xcode & Tools
+
+      - name: Install Linux cross-compile tools & iOS SDK headers
         run: |
           set -euo pipefail
-          pick=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
-          [ -n "$pick" ] && sudo xcode-select -s "$pick/Contents/Developer"
-          brew install meson ninja bison flex llvm@19 python@3.12 || true
-          pip3 install --break-system-packages mako PyYAML || true
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml curl git zip
           chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
+          
+          # Télécharger les en-têtes légers iPhoneOS SDK (theos/sdks)
+          mkdir -p "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
+          gh repo clone theos/sdks /tmp/theos-sdks -- --depth 1
+          SDK_SRC=$(ls -d /tmp/theos-sdks/iPhoneOS*.sdk | sort -V | tail -1)
+          cp -r "$SDK_SRC" "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk"
+
+      - name: Build Apple ld64 + libtapi for Linux
+        env:
+          JOBS: '4'
+        run: |
+          set -euo pipefail
+          bash scripts/setup/ios-toolchain.sh --ld
 
       - name: Build oneios-tool & fetch Mesa
         run: |
           set -euo pipefail
           cargo build --release --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
           mkdir -p external
-          git clone --filter=blob:none https://github.com external/mesa-droidvm
+          gh repo clone Droid-VM/mesa external/mesa-droidvm -- --filter=blob:none
           git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
 
       - name: Build Native Metal RT base (iOS 27 24A446)
         env:
-          JOBS: '6'
+          JOBS: '4'
         run: |
           set -euo pipefail
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log
 
       - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
         env:
-          JOBS: '6'
+          JOBS: '4'
         run: |
           set -euo pipefail
           ROOT=$(pwd)
@@ -55,18 +69,14 @@ jobs:
             git -C "$OUT/mesa" apply "$p"
           done
 
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          CLANG=$(xcrun --sdk iphoneos -f clang)
-          CLANGXX=$(xcrun --sdk iphoneos -f clang++)
-          AR=$(xcrun --sdk iphoneos -f ar)
-          STRIP=$(xcrun --sdk iphoneos -f strip)
-
+          . scripts/ios/env.sh
           cat << CROSS > "$OUT/ios.cross"
           [binaries]
-          c = ['$CLANG', '-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK']
-          cpp = ['$CLANGXX', '-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK']
-          ar = '$AR'
-          strip = '$STRIP'
+          c = '$IOS_DIR/ios-clang'
+          cpp = '$IOS_DIR/ios-clang++'
+          objc = '$IOS_DIR/ios-clang'
+          ar = 'llvm-ar'
+          strip = '$IOS_CCTOOLS/strip'
           [host_machine]
           system = 'darwin'
           cpu_family = 'aarch64'
@@ -77,8 +87,7 @@ jobs:
           [built-in options]
           c_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
           cpp_args = ['-D_DARWIN_C_SOURCE', '-fstack-protector-strong']
-          c_link_args = ['-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK', '-Wl,-undefined,dynamic_lookup']
-          cpp_link_args = ['-target', 'arm64e-apple-ios27.0', '-isysroot', '$SDK', '-Wl,-undefined,dynamic_lookup']
+          objc_args = ['-D_DARWIN_C_SOURCE']
           CROSS
 
           meson setup "$OUT/build" "$OUT/mesa" --cross-file "$OUT/ios.cross" --wrap-mode=nodownload \
@@ -104,8 +113,7 @@ jobs:
             mv out/radv-bundle/OneiOSRadeonMetal.bundle/NativeAdrenoMetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
             rm -f out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
             cp out/radv-ios27/ios/libvulkan_radeon.dylib out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
-            install_name_tool -id @loader_path/libvulkan_freedreno.dylib out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib || true
-            sed -i '' 's/NativeAdrenoMetal/OneiOSRadeonMetal/g' out/radv-bundle/OneiOSRadeonMetal.bundle/Info.plist
+            sed -i 's/NativeAdrenoMetal/OneiOSRadeonMetal/g' out/radv-bundle/OneiOSRadeonMetal.bundle/Info.plist
             $TOOL ios sign --identifier com.oneios.radeonmetal out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
             $TOOL ios sign --identifier com.oneios.radeonmetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
             $TOOL ios gpuaddon out/radv-bundle/OneiOSRadeonMetal.bundle out/radv-bundle/kernel.kc.gpuaddon
