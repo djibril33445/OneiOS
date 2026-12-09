@@ -106,7 +106,7 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          bash scripts/setup/get-references.sh metal2vulkan NativeMetal virglrenderer && eval $(. kernel/pins.sh && pin_rows "$PINS_KERNEL" | awk '$1=="Droid-VM-UniXNU"{print "gh repo clone " $2 " external/Droid-VM-UniXNU && git -C external/Droid-VM-UniXNU checkout -q " $3}')
+          bash kernel/fetch.sh Droid-VM-UniXNU && bash scripts/setup/get-references.sh metal2vulkan NativeMetal virglrenderer
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
