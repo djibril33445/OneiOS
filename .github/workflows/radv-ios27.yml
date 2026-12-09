@@ -37,6 +37,8 @@ jobs:
           PTRAUTH=$(find /usr/lib/clang /usr/lib/llvm* -name "ptrauth.h" 2>/dev/null | head -1)
           [ -n "$PTRAUTH" ] && cp "$PTRAUTH" "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/ptrauth.h"
           METAL_H="$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Metal.framework/Headers/Metal.h"
+          MTLEVENT_H="$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLEvent.h"
+          sed -i 's/@protocol MTLSharedEvent <MTLEvent>/@protocol MTLSharedEvent <MTLEvent>\n- (BOOL)waitUntilSignaledValue:(uint64_t)value timeoutMS:(uint64_t)ms;/' "$MTLEVENT_H"
           printf '\ntypedef MTLArgumentAccess MTLBindingAccess;\n#define MTLLanguageVersion3_1 ((MTLLanguageVersion)((3 << 16) + 1))\n@interface NSObject (OneiOSSharedEventCompat)\n- (BOOL)waitUntilSignaledValue:(uint64_t)value timeoutMS:(uint64_t)ms;\n@end\n' >> "$METAL_H"
 
       - name: Build Apple ld64 + libtapi for Linux
