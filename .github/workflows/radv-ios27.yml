@@ -64,6 +64,11 @@ jobs:
           set -euo pipefail
           ROOT=$(pwd)
           OUT=$ROOT/out/radv-ios27
+          if [ -f "$OUT/ios/libvulkan_radeon.dylib" ]; then
+            echo "RADV already built in cache!"
+            exit 0
+          fi
+          rm -rf "$OUT/mesa" "$OUT/build" 
           mkdir -p "$OUT/dl" "$OUT/ios"
           wrap=external/mesa-droidvm/subprojects/libdrm.wrap
           dir=$(sed -n 's/^directory = //p' "$wrap")
@@ -119,7 +124,8 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          bash kernel/fetch.sh Droid-VM-UniXNU && bash scripts/setup/get-references.sh
+          bash kernel/fetch.sh Droid-VM-UniXNU && rustup toolchain install nightly-2026-11-03 --component rust-src || true
+          bash scripts/setup/get-references.sh
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
