@@ -26,8 +26,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo pip3 install --break-system-packages meson || (sudo apt-get install -y python3-pip && sudo pip3 install --break-system-packages meson)
-          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf glslang-tools shaderc llvm-20 clang-20 curl git zip
-          sudo update-alternatives --install /usr/bin/llvm-as llvm-as /usr/bin/llvm-as-20 100
+          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf glslang-tools llvm-20 clang-20 curl git zip
+          sudo update-alternatives --install /usr/bin/llvm-as llvm-as /usr/bin/llvm-as-20 100 && gh release download --repo google/shaderc --pattern "*linux*gcc*" -O /tmp/shaderc.tgz && tar -xzf /tmp/shaderc.tgz -C /tmp && sudo cp /tmp/install/bin/glslc /usr/local/bin/glslc && sudo chmod +x /usr/local/bin/glslc
           chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
 
           mkdir -p "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
