@@ -136,7 +136,8 @@ jobs:
         run: |
           set -euo pipefail
           TOOL=./tools/oneios-tool/target/release/oneios-tool
-          BUNDLE=$(find out/userland -maxdepth 4 -name "NativeAdrenoMetal.bundle" -type d | head -1)
+          mkdir -p out/radv-bundle
+          BUNDLE=$(find out -maxdepth 6 -name "NativeAdrenoMetal.bundle" -type d | head -1)
           echo "Found bundle: $BUNDLE"
           if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -n "$BUNDLE" ] && [ -d "$BUNDLE" ]; then
             mkdir -p out/radv-bundle/OneiOSRadeonMetal.bundle
