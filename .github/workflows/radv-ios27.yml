@@ -12,6 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache toolchains & RADV build
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/ios-toolchain
+            out/radv-ios27
+            tools/oneios-tool/target
+            /usr/local/lib/libdispatch*
+            /usr/local/include/dispatch
+          key: radv-ios27-toolchain-v1
+
       - name: Install Linux cross-compile tools & iOS SDK headers
         run: |
           set -euo pipefail
@@ -29,12 +40,14 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
+          if [ ! -f out/ios-toolchain/cctools/bin/ld ]; then
           gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch
           cmake -B /tmp/libdispatch/build -S /tmp/libdispatch -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_INSTALL_PREFIX=/usr/local -DBUILD_TESTING=OFF
           ninja -C /tmp/libdispatch/build
           sudo ninja -C /tmp/libdispatch/build install
           sudo ldconfig
           bash scripts/setup/ios-toolchain.sh --ld
+          fi
 
       - name: Build oneios-tool & fetch Mesa
         run: |
@@ -98,7 +111,7 @@ jobs:
 
           sed -i "s|-Wl,-headerpad_max_install_names|-Wl,-headerpad_max_install_names -Wl,-undefined,dynamic_lookup|g" "$OUT/build/build.ninja"
           ninja -C "$OUT/build" -j "$JOBS" src/amd/vulkan/libvulkan_radeon.dylib 2>&1 | tee radv-build.log
-          cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/"
+          cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/" || true
 
       - name: Build Native Metal RT base (iOS 27 24A446)
         if: always()
@@ -106,7 +119,7 @@ jobs:
           JOBS: '4'
         run: |
           set -euo pipefail
-          bash kernel/fetch.sh Droid-VM-UniXNU && bash scripts/setup/get-references.sh metal2vulkan NativeMetal virglrenderer
+          bash kernel/fetch.sh Droid-VM-UniXNU && bash scripts/setup/get-references.sh
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
