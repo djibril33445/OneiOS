@@ -34,6 +34,8 @@ jobs:
           gh repo clone theos/sdks /tmp/theos-sdks
           SDK_SRC=$(ls -d /tmp/theos-sdks/iPhoneOS*.sdk | sort -V | tail -1)
           cp -r "$SDK_SRC" "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk"
+          PTRAUTH=$(find /usr/lib/clang /usr/lib/llvm* -name "ptrauth.h" 2>/dev/null | head -1)
+          [ -n "$PTRAUTH" ] && cp "$PTRAUTH" "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/usr/include/ptrauth.h"
 
       - name: Build Apple ld64 + libtapi for Linux
         env:
