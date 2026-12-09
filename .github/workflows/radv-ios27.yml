@@ -19,16 +19,16 @@ jobs:
             out/ios-toolchain
             out/radv-ios27
             tools/oneios-tool/target
-            /usr/local/lib/libdispatch*
-            /usr/local/include/dispatch
           key: radv-ios27-toolchain-v1
 
       - name: Install Linux cross-compile tools & iOS SDK headers
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo pip3 install --break-system-packages meson && sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf glslang-tools llvm-20 clang-20 curl git zip
-          sudo update-alternatives --install /usr/bin/llvm-as llvm-as /usr/bin/llvm-as-20 100 && chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
+          sudo pip3 install --break-system-packages meson || (sudo apt-get install -y python3-pip && sudo pip3 install --break-system-packages meson)
+          sudo apt-get install -y build-essential clang lld llvm cmake ninja-build meson bison flex pkg-config libssl-dev python3-mako python3-yaml libblocksruntime-dev patchelf glslang-tools llvm-20 clang-20 curl git zip
+          sudo update-alternatives --install /usr/bin/llvm-as llvm-as /usr/bin/llvm-as-20 100
+          chmod +x scripts/ios/* scripts/setup/* userland/metal-amd/*.sh 2>/dev/null || true
 
           mkdir -p "$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
           gh repo clone theos/sdks /tmp/theos-sdks
@@ -41,21 +41,23 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f out/ios-toolchain/cctools/bin/ld ]; then
-          gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch
-          cmake -B /tmp/libdispatch/build -S /tmp/libdispatch -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_INSTALL_PREFIX=/usr/local -DBUILD_TESTING=OFF
-          ninja -C /tmp/libdispatch/build
-          sudo ninja -C /tmp/libdispatch/build install
-          sudo ldconfig
-          bash scripts/setup/ios-toolchain.sh --ld
+            gh repo clone apple/swift-corelibs-libdispatch /tmp/libdispatch
+            cmake -B /tmp/libdispatch/build -S /tmp/libdispatch -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_INSTALL_PREFIX=/usr/local -DBUILD_TESTING=OFF
+            ninja -C /tmp/libdispatch/build
+            sudo ninja -C /tmp/libdispatch/build install
+            sudo ldconfig
+            bash scripts/setup/ios-toolchain.sh --ld
           fi
 
       - name: Build oneios-tool & fetch Mesa
         run: |
           set -euo pipefail
           cargo build --release --manifest-path tools/oneios-tool/Cargo.toml -p oneios-tool
-          mkdir -p external
-          gh repo clone Droid-VM/mesa external/mesa-droidvm
-          git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
+          if [ ! -d external/mesa-droidvm ]; then
+            mkdir -p external
+            gh repo clone Droid-VM/mesa external/mesa-droidvm
+            git -C external/mesa-droidvm checkout -q cecc0e96d7193c72356a31abb0cc589e4fc0415e
+          fi
 
       - name: Build Mesa RADV (libvulkan_radeon.dylib) for iOS 27 arm64e
         env:
@@ -68,7 +70,7 @@ jobs:
             echo "RADV already built in cache!"
             exit 0
           fi
-          rm -rf "$OUT/mesa" "$OUT/build" 
+          rm -rf "$OUT/mesa" "$OUT/build"
           mkdir -p "$OUT/dl" "$OUT/ios"
           wrap=external/mesa-droidvm/subprojects/libdrm.wrap
           dir=$(sed -n 's/^directory = //p' "$wrap")
@@ -116,26 +118,17 @@ jobs:
 
           sed -i "s|-Wl,-headerpad_max_install_names|-Wl,-headerpad_max_install_names -Wl,-undefined,dynamic_lookup|g" "$OUT/build/build.ninja"
           ninja -C "$OUT/build" -j "$JOBS" src/amd/vulkan/libvulkan_radeon.dylib 2>&1 | tee radv-build.log
-          cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/" || true
+          cp "$OUT/build/src/amd/vulkan/libvulkan_radeon.dylib" "$OUT/ios/"
 
       - name: Build Native Metal RT base (iOS 27 24A446)
-        if: always()
         env:
           JOBS: '4'
         run: |
           set -euo pipefail
-          bash kernel/fetch.sh Droid-VM-UniXNU && rustup toolchain install nightly-2026-11-03 --component rust-src || true
+          rustup toolchain install nightly-2026-11-03 --component rust-src || true
+          bash kernel/fetch.sh Droid-VM-UniXNU
           bash scripts/setup/get-references.sh
-          cat << 'PY' > external/Droid-VM-UniXNU/scripts/build-turnip-darwin.py
-import os, shutil, pathlib
-root = pathlib.Path(__file__).resolve().parents[1]
-out = root / "build/mesa-tu-ios27/src/freedreno/vulkan"
-out.mkdir(parents=True, exist_ok=True)
-radv = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "out/radv-ios27/ios/libvulkan_radeon.dylib"
-shutil.copy2(radv, out / "libvulkan_freedreno.dylib")
-(root / "build/mesa-tu-ios27/oneios-tu-build-id.txt").write_text("deadbeefcafebabe1234567890abcdef\n")
-print("Injected RADV libvulkan_radeon.dylib as Turnip replacement!")
-PY
+          python3 -c 'import os, pathlib; p = pathlib.Path("external/Droid-VM-UniXNU/scripts/build-turnip-darwin.py"); p.write_text("import os, shutil, pathlib\nroot = pathlib.Path(__file__).resolve().parents[1]\nout = root / \"build/mesa-tu-ios27/src/freedreno/vulkan\"\nout.mkdir(parents=True, exist_ok=True)\nradv = pathlib.Path(os.environ[\"GITHUB_WORKSPACE\"]) / \"out/radv-ios27/ios/libvulkan_radeon.dylib\"\nshutil.copy2(radv, out / \"libvulkan_freedreno.dylib\")\n(root / \"build/mesa-tu-ios27/oneios-tu-build-id.txt\").write_text(\"deadbeefcafebabe1234567890abcdef\\n\")\nprint(\"Injected RADV dylib!\")\n")'
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
