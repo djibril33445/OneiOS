@@ -114,9 +114,11 @@ jobs:
         run: |
           set -euo pipefail
           TOOL=./tools/oneios-tool/target/release/oneios-tool
-          if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -d "out/userland/NativeAdrenoMetal.bundle" ]; then
+          BUNDLE=$(find out/userland -maxdepth 4 -name "NativeAdrenoMetal.bundle" -type d | head -1)
+          echo "Found bundle: $BUNDLE"
+          if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -n "$BUNDLE" ] && [ -d "$BUNDLE" ]; then
             mkdir -p out/radv-bundle/OneiOSRadeonMetal.bundle
-            cp -R out/userland/NativeAdrenoMetal.bundle/* out/radv-bundle/OneiOSRadeonMetal.bundle/
+            cp -R "$BUNDLE"/* out/radv-bundle/OneiOSRadeonMetal.bundle/
             mv out/radv-bundle/OneiOSRadeonMetal.bundle/NativeAdrenoMetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
             rm -f out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
             cp out/radv-ios27/ios/libvulkan_radeon.dylib out/radv-bundle/OneiOSRadeonMetal.bundle/libvulkan_freedreno.dylib
