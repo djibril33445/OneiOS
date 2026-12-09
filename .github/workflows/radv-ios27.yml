@@ -135,6 +135,9 @@ jobs:
           bash kernel/fetch.sh Droid-VM-UniXNU
           bash scripts/setup/get-references.sh
           python3 -c 'import os, shutil, pathlib; p = pathlib.Path("external/Droid-VM-UniXNU/scripts/build-turnip-darwin.py"); t = p.read_text(); anchor = "env.update(CC=find(\x27clang\x27), CXX=find(\x27clang++\x27), CFLAGS=\x27\x27, CXXFLAGS=\x27\x27, CPPFLAGS=\x27\x27, LDFLAGS=\x27\x27)"; inject = anchor + "; import sys, shutil, pathlib, os; r = pathlib.Path(__file__).resolve().parents[1]; o = r / \"build/mesa-tu-ios27/src/freedreno/vulkan\"; o.mkdir(parents=True, exist_ok=True); shutil.copy2(pathlib.Path(os.environ[\"GITHUB_WORKSPACE\"]) / \"out/radv-ios27/ios/libvulkan_radeon.dylib\", o / \"libvulkan_freedreno.dylib\"); (r / \"build/mesa-tu-ios27/oneios-tu-build-id.txt\").write_text(\"deadbeefcafebabe1234567890abcdef\\n\"); print(\"RADV injected!\"); sys.exit(0)"; assert anchor in t; p.write_text(t.replace(anchor, inject, 1))'
+          sed -i "s/\[event waitUntilSignaledValue:3 timeoutMS:10\]/[(id)event waitUntilSignaledValue:3 timeoutMS:10]/g" external/Droid-VM-UniXNU/drivers/AdrenoMetal/bridge/FrontendChecks.h
+          METAL_H="$HOME/.config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.0.sdk/System/Library/Frameworks/Metal.framework/Headers/Metal.h"
+          printf "\n@protocol MTLSharedEvent\n- (BOOL)waitUntilSignaledValue:(uint64_t)value timeoutMS:(uint64_t)ms;\n@end\n" >> "$METAL_H"
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
@@ -145,7 +148,7 @@ jobs:
           mkdir -p out/radv-bundle
           BUNDLE=$(find out -maxdepth 6 -name "NativeAdrenoMetal.bundle" -type d | head -1)
           echo "Found bundle: $BUNDLE"
-          if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -n "$BUNDLE" ] && [ -d "$BUNDLE" ]; then
+          if [ -f "out/radv-ios27/ios/libvulkan_radeon.dylib" ] && [ -n "$BUNDLE" ] && [ -f "$BUNDLE/NativeAdrenoMetal" ]; then
             mkdir -p out/radv-bundle/OneiOSRadeonMetal.bundle
             cp -R "$BUNDLE"/* out/radv-bundle/OneiOSRadeonMetal.bundle/
             mv out/radv-bundle/OneiOSRadeonMetal.bundle/NativeAdrenoMetal out/radv-bundle/OneiOSRadeonMetal.bundle/OneiOSRadeonMetal
