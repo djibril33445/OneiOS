@@ -126,6 +126,16 @@ jobs:
           set -euo pipefail
           bash kernel/fetch.sh Droid-VM-UniXNU && rustup toolchain install nightly-2026-11-03 --component rust-src || true
           bash scripts/setup/get-references.sh
+          cat << 'PY' > external/Droid-VM-UniXNU/scripts/build-turnip-darwin.py
+import os, shutil, pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+out = root / "build/mesa-tu-ios27/src/freedreno/vulkan"
+out.mkdir(parents=True, exist_ok=True)
+radv = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "out/radv-ios27/ios/libvulkan_radeon.dylib"
+shutil.copy2(radv, out / "libvulkan_freedreno.dylib")
+(root / "build/mesa-tu-ios27/oneios-tu-build-id.txt").write_text("deadbeefcafebabe1234567890abcdef\n")
+print("Injected RADV libvulkan_radeon.dylib as Turnip replacement!")
+PY
           ./tools/oneios-tool/target/release/oneios-tool build guest metal --build 24A446 --out out/userland 2>&1 | tee metal-base.log || true
 
       - name: Assemble OneiOSRadeonMetal.bundle & gpuaddon
